@@ -40,6 +40,8 @@ else
     WMODEL=base
     read -r -p "  OpenAI API key (voice transcription): " OAI
   fi
+  read -r -p "  Allowed Telegram chat ID(s), comma-separated: " ALLOWED_CHATS
+  read -r -p "  Allowed Telegram user ID(s), comma-separated (optional): " ALLOWED_USERS
   read -r -p "  Anthropic API key (text/image - needs billing): " ANT
   read -r -p "  Absolute path to your Obsidian vault: " VP
   read -r -p "  Your name (optional, routes self-notes to daily): " OWN
@@ -48,6 +50,8 @@ else
   REPO="${REPO:-$HOME/obsidian-second-brain}"
   ( umask 077; cat > "$CONFIG" <<EOF
 TELEGRAM_JOURNAL_BOT_TOKEN=$BOT
+TELEGRAM_JOURNAL_ALLOWED_CHAT_IDS=$ALLOWED_CHATS
+TELEGRAM_JOURNAL_ALLOWED_USER_IDS=$ALLOWED_USERS
 OPENAI_API_KEY=$OAI
 TRANSCRIBE_BACKEND=$BACKEND
 WHISPER_LOCAL_MODEL=$WMODEL
