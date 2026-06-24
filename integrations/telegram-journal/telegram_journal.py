@@ -52,6 +52,7 @@ load_config()
 TOKEN = os.environ.get("TELEGRAM_JOURNAL_BOT_TOKEN", "")
 OPENAI = os.environ.get("OPENAI_API_KEY", "")
 ANTHROPIC = os.environ.get("ANTHROPIC_API_KEY", "")
+AUTH_CONFIG_ERROR = ""
 OWNER = os.environ.get("VAULT_OWNER", "").strip()  # so notes about the owner route to daily
 WHISPER_HINT = os.environ.get("WHISPER_HINT", "")  # proper nouns to bias transcription
 # Voice transcription backend: "openai" (default, uses OPENAI_API_KEY) or "local"
@@ -69,6 +70,50 @@ FILE_API = f"https://api.telegram.org/file/bot{TOKEN}"
 
 MEDIA_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
                ".webp": "image/webp", ".gif": "image/gif"}
+
+
+def parse_allowed_ids(*setting_names):
+    ids = set()
+    for setting in setting_names:
+        raw = os.environ.get(setting, "")
+        for part in re.split(r"[,\s]+", raw.strip()):
+            if not part:
+                continue
+            if not re.fullmatch(r"-?\d+", part):
+                raise ValueError(f"{setting} contains a non-numeric Telegram ID: {part!r}")
+            ids.add(int(part))
+    return ids
+
+
+try:
+    ALLOWED_CHAT_IDS = parse_allowed_ids(
+        "TELEGRAM_JOURNAL_ALLOWED_CHAT_IDS",
+        "TELEGRAM_ALLOWED_CHAT_IDS",
+    )
+    ALLOWED_USER_IDS = parse_allowed_ids(
+        "TELEGRAM_JOURNAL_ALLOWED_USER_IDS",
+        "TELEGRAM_ALLOWED_USER_IDS",
+    )
+except ValueError as e:
+    AUTH_CONFIG_ERROR = str(e)
+    ALLOWED_CHAT_IDS = set()
+    ALLOWED_USER_IDS = set()
+
+
+def authorization_configured():
+    return bool(ALLOWED_CHAT_IDS or ALLOWED_USER_IDS)
+
+
+def message_authorized(msg):
+    if not authorization_configured():
+        return False
+    chat_id = (msg.get("chat") or {}).get("id")
+    user_id = (msg.get("from") or {}).get("id")
+    if ALLOWED_CHAT_IDS and chat_id not in ALLOWED_CHAT_IDS:
+        return False
+    if ALLOWED_USER_IDS and user_id not in ALLOWED_USER_IDS:
+        return False
+    return True
 
 TIDY_PROMPT = """You are turning a spoken/typed journal note into a clean entry for an \
 AI-first Obsidian daily note (a future AI assistant will read it, not just a human).
@@ -599,6 +644,15 @@ def main():
     if not (TOKEN and VAULT.exists()):
         print("missing TELEGRAM_JOURNAL_BOT_TOKEN or VAULT_PATH", file=sys.stderr)
         sys.exit(1)
+    if AUTH_CONFIG_ERROR:
+        print(f"invalid Telegram authorization config: {AUTH_CONFIG_ERROR}", file=sys.stderr)
+        sys.exit(1)
+    if not authorization_configured():
+        print(
+            "missing TELEGRAM_JOURNAL_ALLOWED_CHAT_IDS or TELEGRAM_JOURNAL_ALLOWED_USER_IDS",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
     offset = get_offset()
     data = tg("getUpdates", offset=offset, timeout=0, allowed_updates=json.dumps(["message"]))
@@ -613,6 +667,9 @@ def main():
         chat_id = (msg.get("chat") or {}).get("id")
         when = datetime.datetime.now()
         try:
+            if not message_authorized(msg):
+                print(f"ignored unauthorized Telegram update {u['update_id']}", file=sys.stderr)
+                continue
             if "photo" in msg:
                 handle_photo(msg, chat_id, when)
                 continue

@@ -66,12 +66,32 @@ lock its permissions so only you can read it:
 mkdir -p ~/.config/obsidian-second-brain
 cp telegram_journal.env.example ~/.config/obsidian-second-brain/telegram_journal.env
 # edit the file: paste the bot token, your OPENAI_API_KEY, ANTHROPIC_API_KEY,
-# your VAULT_PATH, and optionally VAULT_OWNER (your name)
+# your VAULT_PATH, TELEGRAM_JOURNAL_ALLOWED_CHAT_IDS, and optionally VAULT_OWNER
 chmod 600 ~/.config/obsidian-second-brain/telegram_journal.env
 ```
 
 The script contains no secrets - it reads them from this file. **Never commit the
 filled-in `telegram_journal.env`** (the included `.gitignore` blocks it).
+
+Bind the bot to your trusted Telegram sender before running it on a schedule:
+
+```bash
+TELEGRAM_JOURNAL_ALLOWED_CHAT_IDS=123456789
+# Optional tighter check, or use this instead of chat IDs:
+TELEGRAM_JOURNAL_ALLOWED_USER_IDS=123456789
+```
+
+The values are comma-separated numeric Telegram IDs. Direct messages commonly use
+the same number for chat ID and user ID; group chat IDs may be negative. If both
+allowlists are blank, the poller exits without reading updates or writing files.
+If both are set, a message must match both the trusted chat and trusted user.
+
+To find the IDs, send your bot a message, then inspect Telegram's `getUpdates`
+response and copy `message.chat.id` and, if desired, `message.from.id`:
+
+```bash
+curl "https://api.telegram.org/bot$TELEGRAM_JOURNAL_BOT_TOKEN/getUpdates" | python3 -m json.tool
+```
 
 **3. Test it.** Send your bot a message first (so it can reply to you), then run once:
 
@@ -151,6 +171,9 @@ Claude Haiku tidy/image call costs anything.
 
 - Secrets live only in `~/.config/obsidian-second-brain/telegram_journal.env` (chmod 600),
   never in the script or this repo.
+- Set `TELEGRAM_JOURNAL_ALLOWED_CHAT_IDS` and/or `TELEGRAM_JOURNAL_ALLOWED_USER_IDS`
+  before the first poll. The bot ignores messages outside the allowlist and fails closed
+  when the allowlist is unset.
 - Keep your bot private (do not share its username/token); it is a personal capture inbox.
 - Treat the bot token like a password - if it leaks, revoke it in @BotFather and reissue.
 
